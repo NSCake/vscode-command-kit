@@ -1,0 +1,15 @@
+{
+    "extends": "./tsconfig.build.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "rootDir": ".",
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "types": ["node", "vitest/globals"],
+        "experimentalDecorators": true,
+        "paths": { "vscode": ["./node_modules/@types/vscode/index.d.ts"] }
+    },
+    "include": ["src", "test", "vitest.config.mts"],
+    "exclude": ["test/types"]
+}

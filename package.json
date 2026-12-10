@@ -42,7 +42,7 @@
         "build": "tsc -p tsconfig.build.json",
         "prepare": "npm run build",
         "test": "vitest run",
-        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.standard.json"
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.standard.json && tsc -p test/types/tsconfig.json"
     },
     "peerDependencies": {
         "@types/vscode": ">=1.75.0"

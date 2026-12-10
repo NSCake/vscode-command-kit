@@ -11,8 +11,7 @@
         "rootDir": "src",
         "esModuleInterop": true,
         "skipLibCheck": true,
-        "resolveJsonModule": true,
-        "experimentalDecorators": true
+        "resolveJsonModule": true
     },
     "include": ["src"]
 }
