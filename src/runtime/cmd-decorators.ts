@@ -208,3 +208,9 @@ export function status(decl: StatusBarDecl) {
         Commands.statusBarItems.push(statusBarItem);
     };
 }
+
+// Stubs so the test suite can run against the as-is implementation
+export function commandClass(..._args: any[]) {}
+export function execute(id: string, ...args: any[]) {
+    return vscode.commands.executeCommand(id, ...args);
+}
