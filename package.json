@@ -1,0 +1,67 @@
+{
+    "name": "vscode-command-kit",
+    "version": "0.1.0",
+    "description": "Organize VS Code extension commands into decorated classes, and declare them in a commentable commands.jsonc",
+    "license": "MIT",
+    "author": "Tanner Bennett <tannerbennett@me.com>",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/NSCake/vscode-command-kit.git"
+    },
+    "keywords": [
+        "vscode",
+        "vscode-extension",
+        "commands",
+        "decorators",
+        "jsonc"
+    ],
+    "main": "./dist/runtime/index.js",
+    "types": "./dist/runtime/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/runtime/index.d.ts",
+            "default": "./dist/runtime/index.js"
+        },
+        "./build": {
+            "types": "./dist/build/index.d.ts",
+            "default": "./dist/build/index.js"
+        },
+        "./schema/commands.schema.json": "./schema/commands.schema.json",
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "schema",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=18"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "prepare": "npm run build",
+        "test": "vitest run",
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.standard.json"
+    },
+    "peerDependencies": {
+        "@types/vscode": ">=1.75.0"
+    },
+    "peerDependenciesMeta": {
+        "@types/vscode": {
+            "optional": true
+        }
+    },
+    "dependencies": {
+        "jsonc-parser": "^3.3.1"
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.8",
+        "@types/vscode": "1.95.0",
+        "ajv": "^8.20.0",
+        "esbuild": "^0.28.2",
+        "typescript": "^5.9.3",
+        "vitest": "^4.1.12",
+        "webpack": "^5.113.0"
+    }
+}
