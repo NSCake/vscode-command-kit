@@ -1,0 +1,245 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://raw.githubusercontent.com/NSCake/vscode-command-kit/main/schema/commands.schema.json",
+    "title": "commands.jsonc (vscode-command-kit)",
+    "markdownDescription": "The commands a VS Code extension contributes. `command-kit sync` copies them to `package.json` (`contributes.commands`), along with the menu items, keybindings and command palette visibility declared inline. Each command is handled by a method decorated with `@cmd('<command>')`.\n\nEither an array of commands and groups, or an object with a `commands` array.",
+    "oneOf": [
+        { "$ref": "#/definitions/entries" },
+        { "$ref": "#/definitions/document" }
+    ],
+    "definitions": {
+        "document": {
+            "type": "object",
+            "markdownDescription": "The object format of `commands.jsonc`.",
+            "required": ["commands"],
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string",
+                    "markdownDescription": "This schema: `./node_modules/vscode-command-kit/schema/commands.schema.json`"
+                },
+                "typesFile": {
+                    "type": "string",
+                    "markdownDescription": "Where to generate a declaration file of the command IDs declared here, relative to this file (for example `src/generated/commands.d.ts`). With it, `@cmd()` rejects command IDs that aren't declared in this file, and `execute()` autocompletes them. Commit the generated file, or make sure `command-kit sync` runs before type checking."
+                },
+                "commands": {
+                    "$ref": "#/definitions/entries",
+                    "markdownDescription": "Commands, and groups of commands. Use comments to organize them; they aren't copied to `package.json`."
+                }
+            }
+        },
+        "entries": {
+            "type": "array",
+            "markdownDescription": "Commands, and groups of commands.",
+            "items": { "$ref": "#/definitions/entry" }
+        },
+        "entry": {
+            "if": {
+                "type": "object",
+                "required": ["commands"],
+                "not": { "required": ["command"] }
+            },
+            "then": { "$ref": "#/definitions/group" },
+            "else": { "$ref": "#/definitions/command" }
+        },
+        "command": {
+            "type": "object",
+            "markdownDescription": "A command. Handle it with a method decorated with `@cmd('<command>')`.",
+            "required": ["command", "title"],
+            "additionalProperties": false,
+            "defaultSnippets": [
+                {
+                    "label": "New command",
+                    "body": { "command": "$1", "title": "$2" }
+                }
+            ],
+            "properties": {
+                "command": { "$ref": "#/definitions/commandId" },
+                "title": { "$ref": "#/definitions/title" },
+                "shortTitle": { "$ref": "#/definitions/shortTitle" },
+                "category": { "$ref": "#/definitions/category" },
+                "icon": { "$ref": "#/definitions/icon" },
+                "enablement": { "$ref": "#/definitions/enablement" },
+                "palette": { "$ref": "#/definitions/palette" },
+                "menus": { "$ref": "#/definitions/menus" },
+                "keybindings": { "$ref": "#/definitions/keybindings" },
+                "progress": { "$ref": "#/definitions/movedToDecorator" },
+                "cancellable": { "$ref": "#/definitions/movedToDecorator" },
+                "status": { "$ref": "#/definitions/movedToDecorator" },
+                "isMultiSelect": { "$ref": "#/definitions/noLongerNeeded" }
+            }
+        },
+        "group": {
+            "type": "object",
+            "markdownDescription": "A group of commands. Every other key is a default for the commands in the group (and in nested groups); commands can override them.",
+            "required": ["commands"],
+            "additionalProperties": false,
+            "defaultSnippets": [
+                {
+                    "label": "New group",
+                    "body": { "group": "$1", "category": "$2", "commands": [] }
+                }
+            ],
+            "properties": {
+                "group": {
+                    "type": "string",
+                    "markdownDescription": "A label for the group. Only for organization; it isn't copied to `package.json`."
+                },
+                "commands": {
+                    "$ref": "#/definitions/entries",
+                    "markdownDescription": "The commands (and nested groups) in this group."
+                },
+                "title": { "$ref": "#/definitions/title" },
+                "shortTitle": { "$ref": "#/definitions/shortTitle" },
+                "category": { "$ref": "#/definitions/category" },
+                "icon": { "$ref": "#/definitions/icon" },
+                "enablement": { "$ref": "#/definitions/enablement" },
+                "palette": { "$ref": "#/definitions/palette" },
+                "menus": { "$ref": "#/definitions/menus" },
+                "keybindings": { "$ref": "#/definitions/keybindings" },
+                "progress": { "$ref": "#/definitions/movedToDecorator" },
+                "cancellable": { "$ref": "#/definitions/movedToDecorator" },
+                "status": { "$ref": "#/definitions/movedToDecorator" },
+                "isMultiSelect": { "$ref": "#/definitions/noLongerNeeded" }
+            }
+        },
+        "commandId": {
+            "type": "string",
+            "minLength": 1,
+            "markdownDescription": "The command's ID, like `myext.openFile`. Handle it with `@cmd('myext.openFile')`."
+        },
+        "title": {
+            "type": "string",
+            "markdownDescription": "The command's title, shown in the command palette and in menus."
+        },
+        "shortTitle": {
+            "type": "string",
+            "markdownDescription": "A shorter title, for places with less room."
+        },
+        "category": {
+            "type": "string",
+            "markdownDescription": "Groups the command in the command palette, which shows it as `Category: Title`. Menus show only the title. Set it on a group to apply it to every command in the group."
+        },
+        "icon": {
+            "markdownDescription": "The icon for menus and toolbars: a [product icon](https://code.visualstudio.com/api/references/icons-in-labels) like `$(refresh)`, an image path, or `{ \"light\": \"…\", \"dark\": \"…\" }` image paths.",
+            "oneOf": [
+                { "type": "string" },
+                {
+                    "type": "object",
+                    "required": ["light", "dark"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "light": { "type": "string", "markdownDescription": "Icon path for light themes" },
+                        "dark": { "type": "string", "markdownDescription": "Icon path for dark themes" }
+                    }
+                }
+            ]
+        },
+        "enablement": {
+            "type": "string",
+            "markdownDescription": "A [when clause](https://code.visualstudio.com/api/references/when-clause-contexts) that must be true for the command to be enabled, everywhere it appears."
+        },
+        "palette": {
+            "markdownDescription": "Whether the command appears in the command palette. `false` hides it, which suits commands that need an argument from a menu or a tree item. A [when clause](https://code.visualstudio.com/api/references/when-clause-contexts) shows it only when the clause is true. Generates `menus.commandPalette`.",
+            "oneOf": [
+                { "type": "boolean" },
+                { "type": "string" }
+            ]
+        },
+        "menus": {
+            "type": "object",
+            "markdownDescription": "Menus to show the command in, keyed by [menu ID](https://code.visualstudio.com/api/references/contribution-points#contributes.menus). Each value is a menu item, or an array of them. Generates `contributes.menus`.\n\nOnce any command in this file declares `menus` or `palette`, `command-kit sync` manages every menu item for the commands declared here, and removes ones that aren't declared here.",
+            "propertyNames": { "minLength": 1 },
+            "additionalProperties": { "$ref": "#/definitions/menuItems" },
+            "properties": {
+                "commandPalette": { "$ref": "#/definitions/menuItems" },
+                "comments/comment/context": { "$ref": "#/definitions/menuItems" },
+                "comments/comment/title": { "$ref": "#/definitions/menuItems" },
+                "comments/commentThread/context": { "$ref": "#/definitions/menuItems" },
+                "comments/commentThread/title": { "$ref": "#/definitions/menuItems" },
+                "debug/callstack/context": { "$ref": "#/definitions/menuItems" },
+                "debug/toolBar": { "$ref": "#/definitions/menuItems" },
+                "debug/variables/context": { "$ref": "#/definitions/menuItems" },
+                "editor/context": { "$ref": "#/definitions/menuItems" },
+                "editor/lineNumber/context": { "$ref": "#/definitions/menuItems" },
+                "editor/title": { "$ref": "#/definitions/menuItems" },
+                "editor/title/context": { "$ref": "#/definitions/menuItems" },
+                "editor/title/run": { "$ref": "#/definitions/menuItems" },
+                "explorer/context": { "$ref": "#/definitions/menuItems" },
+                "extension/context": { "$ref": "#/definitions/menuItems" },
+                "file/newFile": { "$ref": "#/definitions/menuItems" },
+                "notebook/cell/execute": { "$ref": "#/definitions/menuItems" },
+                "notebook/cell/title": { "$ref": "#/definitions/menuItems" },
+                "notebook/toolbar": { "$ref": "#/definitions/menuItems" },
+                "scm/change/title": { "$ref": "#/definitions/menuItems" },
+                "scm/resourceFolder/context": { "$ref": "#/definitions/menuItems" },
+                "scm/resourceGroup/context": { "$ref": "#/definitions/menuItems" },
+                "scm/resourceState/context": { "$ref": "#/definitions/menuItems" },
+                "scm/title": { "$ref": "#/definitions/menuItems" },
+                "terminal/context": { "$ref": "#/definitions/menuItems" },
+                "terminal/title/context": { "$ref": "#/definitions/menuItems" },
+                "testing/item/context": { "$ref": "#/definitions/menuItems" },
+                "timeline/item/context": { "$ref": "#/definitions/menuItems" },
+                "timeline/title": { "$ref": "#/definitions/menuItems" },
+                "view/item/context": { "$ref": "#/definitions/menuItems" },
+                "view/title": { "$ref": "#/definitions/menuItems" },
+                "webview/context": { "$ref": "#/definitions/menuItems" }
+            }
+        },
+        "menuItems": {
+            "markdownDescription": "A menu item, or an array of them to show the command more than once in this menu.",
+            "oneOf": [
+                { "$ref": "#/definitions/menuItem" },
+                { "type": "array", "items": { "$ref": "#/definitions/menuItem" } }
+            ]
+        },
+        "menuItem": {
+            "type": "object",
+            "markdownDescription": "Where and when the command appears in the menu.",
+            "additionalProperties": false,
+            "properties": {
+                "when": {
+                    "type": "string",
+                    "markdownDescription": "A [when clause](https://code.visualstudio.com/api/references/when-clause-contexts) that must be true for the item to appear, like `resourceExtname == .ipa` or `view == myext.items && viewItem == file`."
+                },
+                "group": {
+                    "type": "string",
+                    "markdownDescription": "The menu group, like `navigation` or `7_modification`, optionally ordered with `@`: `1_actions@2`. In view toolbars and context menus, `inline` shows the item as an icon."
+                },
+                "alt": {
+                    "type": "string",
+                    "markdownDescription": "Another command to show (and run) instead while Alt/Option is held."
+                }
+            }
+        },
+        "keybindings": {
+            "markdownDescription": "Keybindings for the command: one, or an array. Generates `contributes.keybindings`.\n\nOnce any command in this file declares `keybindings`, `command-kit sync` manages every keybinding for the commands declared here, and removes ones that aren't declared here.",
+            "oneOf": [
+                { "$ref": "#/definitions/keybinding" },
+                { "type": "array", "items": { "$ref": "#/definitions/keybinding" } }
+            ]
+        },
+        "keybinding": {
+            "type": "object",
+            "markdownDescription": "A keybinding for the command.",
+            "required": ["key"],
+            "additionalProperties": false,
+            "properties": {
+                "key": { "type": "string", "markdownDescription": "The keys, like `ctrl+shift+o`, or a chord like `ctrl+k ctrl+o`." },
+                "mac": { "type": "string", "markdownDescription": "The keys on macOS, like `cmd+shift+o`." },
+                "linux": { "type": "string", "markdownDescription": "The keys on Linux." },
+                "win": { "type": "string", "markdownDescription": "The keys on Windows." },
+                "when": { "type": "string", "markdownDescription": "A [when clause](https://code.visualstudio.com/api/references/when-clause-contexts) that must be true for the keybinding to work, like `editorTextFocus`." },
+                "args": { "markdownDescription": "Arguments to pass to the command." }
+            }
+        },
+        "movedToDecorator": {
+            "not": {},
+            "deprecationMessage": "Progress options moved to the @cmd decorator, like @cmd('myext.unpack', { progress: { title: 'Unpacking…', cancellable: true } }). Remove this key."
+        },
+        "noLongerNeeded": {
+            "not": {},
+            "deprecationMessage": "No longer needed: every command receives args.selection (and args.uris) with the whole selection. Remove this key."
+        }
+    }
+}

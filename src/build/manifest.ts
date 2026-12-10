@@ -62,7 +62,7 @@ export const kGroupKeys = ['group', 'commands'] as const;
 /** Keys allowed at the root of the object format */
 export const kRootKeys = ['$schema', 'typesFile', 'commands'] as const;
 /** Options that moved to the `@cmd` decorator */
-const kRuntimeKeys = ['progress', 'cancellable', 'status', 'isMultiSelect'];
+export const kRuntimeKeys = ['progress', 'cancellable', 'status', 'isMultiSelect'];
 
 const kSyntaxErrors: Partial<Record<ParseErrorCode, string>> = {
     [ParseErrorCode.InvalidSymbol]: 'Unexpected character',
