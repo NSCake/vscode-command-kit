@@ -29,6 +29,9 @@
         "./schema/commands.schema.json": "./schema/commands.schema.json",
         "./package.json": "./package.json"
     },
+    "bin": {
+        "command-kit": "./dist/build/cli.js"
+    },
     "files": [
         "dist",
         "schema",
@@ -60,7 +63,6 @@
         "@types/vscode": "1.95.0",
         "ajv": "^8.20.0",
         "esbuild": "^0.28.2",
-        "strip-json-comments": "^3.1.1",
         "typescript": "^5.9.3",
         "vitest": "^4.1.12",
         "webpack": "^5.113.0"
