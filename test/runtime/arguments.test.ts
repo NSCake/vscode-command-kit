@@ -77,6 +77,15 @@ describe('arguments', () => {
         expect(args.supplied).toEqual([{ uri: file, format: 'json' }]);
     });
 
+    it('keeps a single plain object in the selection, like any other first argument', async () => {
+        const { run, vscode } = await echo();
+        const item = { label: 'plain tree item', uri: vscode.Uri.file('/item') };
+
+        const args = await run(item);
+        expect(args.selection).toEqual([item]);
+        expect(args.uris).toEqual([item.uri]);
+    });
+
     it('does not merge class instances or Uris into named arguments', async () => {
         const { run, vscode } = await echo();
 
