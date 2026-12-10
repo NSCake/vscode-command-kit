@@ -6,7 +6,7 @@
     "author": "Tanner Bennett <tannerbennett@me.com>",
     "repository": {
         "type": "git",
-        "url": "https://github.com/NSCake/vscode-command-kit.git"
+        "url": "git+https://github.com/NSCake/vscode-command-kit.git"
     },
     "keywords": [
         "vscode",
@@ -37,7 +37,7 @@
         "./package.json": "./package.json"
     },
     "bin": {
-        "command-kit": "./dist/build/cli.js"
+        "command-kit": "dist/build/cli.js"
     },
     "files": [
         "dist",
