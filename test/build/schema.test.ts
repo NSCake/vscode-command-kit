@@ -9,6 +9,8 @@ import {
     kGroupKeys,
     kRootKeys,
     kRuntimeKeys,
+    kToolGroupKeys,
+    kToolKeys,
 } from '../../src/build/manifest';
 
 const schemaPath = path.resolve(__dirname, '../../schema/commands.schema.json');
@@ -54,6 +56,32 @@ describe('schema', () => {
         }`)).toBe(true);
     });
 
+    it('accepts tools, with groups', () => {
+        expect(valid(`{
+            "commands": [],
+            "tools": [
+                {
+                    "group": "Library",
+                    "tags": ["library"],
+                    "tools": [
+                        {
+                            "name": "ext_listApps",
+                            "displayName": "List Apps",
+                            "modelDescription": "Lists the apps in the library.",
+                            "userDescription": "List apps",
+                            "toolReferenceName": "listApps",
+                            "canBeReferencedInPrompt": true,
+                            "icon": "$(library)",
+                            "when": "true",
+                            "inputSchema": { "type": "object", "properties": { "filter": { "type": "string" } } }
+                        }
+                    ]
+                }
+            ]
+        }`)).toBe(true);
+        expect(valid('{ "commands": [], "tools": [{ "name": "ext_a", "displayName": "A" }] }')).toBe(false);
+    });
+
     it('rejects commands without a title', () => {
         expect(valid('[{ "command": "ext.open" }]')).toBe(false);
     });
@@ -78,6 +106,10 @@ describe('schema', () => {
             [...kGroupKeys, ...kContributionKeys.filter(k => k !== 'command'), ...kCommandKitKeys, ...kRuntimeKeys].sort()
         );
         expect(Object.keys(schema.definitions.document.properties).sort()).toEqual([...kRootKeys].sort());
+        expect(Object.keys(schema.definitions.tool.properties).sort()).toEqual([...kToolKeys].sort());
+        expect(Object.keys(schema.definitions.toolGroup.properties).sort()).toEqual(
+            [...kToolGroupKeys, ...kToolKeys.filter(k => k !== 'name')].sort()
+        );
     });
 
     it('documents every property', () => {

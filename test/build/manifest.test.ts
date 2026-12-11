@@ -124,6 +124,63 @@ describe('parseManifest', () => {
         expect(manifest.ownsMenus).toBe(false);
     });
 
+    it('reads agent tools, with group defaults', () => {
+        const manifest = parse(`{
+            "commands": [],
+            "tools": [
+                {
+                    "group": "Library",
+                    "tags": ["library"],
+                    "canBeReferencedInPrompt": true,
+                    "tools": [
+                        {
+                            "modelDescription": "Lists the apps in the library.",
+                            "displayName": "List Apps",
+                            "name": "ext_listApps"
+                        },
+                        {
+                            "name": "ext_unpackApp",
+                            "displayName": "Unpack App",
+                            "modelDescription": "Unpacks an app.",
+                            "tags": ["library", "files"],
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": { "path": { "type": "string" } },
+                                "required": ["path"]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }`);
+
+        expect(manifest.tools).toEqual([
+            {
+                name: 'ext_listApps',
+                displayName: 'List Apps',
+                canBeReferencedInPrompt: true,
+                modelDescription: 'Lists the apps in the library.',
+                tags: ['library'],
+            },
+            {
+                name: 'ext_unpackApp',
+                displayName: 'Unpack App',
+                canBeReferencedInPrompt: true,
+                modelDescription: 'Unpacks an app.',
+                tags: ['library', 'files'],
+                inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+            },
+        ]);
+        expect(Object.keys(manifest.tools![0])).toEqual(['name', 'displayName', 'canBeReferencedInPrompt', 'modelDescription', 'tags']);
+        expect(manifest.ownsTools).toBe(true);
+    });
+
+    it('only manages tools when commands.jsonc has a "tools" key', () => {
+        expect(parse('[]').ownsTools).toBe(false);
+        expect(parse('{ "commands": [] }').ownsTools).toBe(false);
+        expect(parse('{ "commands": [], "tools": [] }')).toMatchObject({ ownsTools: true, tools: [] });
+    });
+
     describe('errors', () => {
         const error = (text: string) => {
             try {
@@ -159,6 +216,20 @@ describe('parseManifest', () => {
         it('requires menu and keybinding entries to be objects', () => {
             expect(error('[{ "command": "a", "title": "A", "menus": { "explorer/context": "oops" } }]')).toMatch(/explorer\/context/);
             expect(error('[{ "command": "a", "title": "A", "keybindings": { "when": "x" } }]')).toMatch(/"key"/);
+        });
+
+        it('validates tools', () => {
+            const tools = (entries: string) => error(`{ "commands": [], "tools": [\n${entries}\n] }`);
+            expect(tools('{ "displayName": "A", "modelDescription": "A" }')).toMatch(/^commands\.jsonc:2:1: .*"name"/);
+            expect(tools('{ "name": "ext_a", "modelDescription": "A" }')).toMatch(/^commands\.jsonc:2:1: .*"displayName"/);
+            expect(tools('{ "name": "ext_a", "displayName": "A" }')).toMatch(/^commands\.jsonc:2:1: .*"modelDescription"/);
+            expect(tools('{ "name": "ext a", "displayName": "A", "modelDescription": "A" }')).toMatch(/letters, digits/);
+            expect(tools([
+                '{ "name": "ext_a", "displayName": "A", "modelDescription": "A" },',
+                '{ "name": "ext_a", "displayName": "B", "modelDescription": "B" }',
+            ].join('\n'))).toMatch(/^commands\.jsonc:3:\d+: .*ext_a.*declared more than once/);
+            expect(tools('{ "name": "ext_a", "displayName": "A", "modelDescription": "A", "inputSchema": { "type": "string" } }'))
+                .toMatch(/"inputSchema".*"type": "object"/);
         });
 
         it('rejects an unexpected root', () => {

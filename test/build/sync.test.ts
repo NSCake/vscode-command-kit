@@ -194,6 +194,98 @@ describe('sync', () => {
         expect(sync({ root: p.root }).changed).toEqual([]);
     });
 
+    it('manages contributes.languageModelTools once commands.jsonc has "tools"', () => {
+        const existing = [{ name: 'ext_old', displayName: 'Old', modelDescription: 'Old.' }];
+        const tool = { name: 'ext_new', displayName: 'New', modelDescription: 'New.' };
+
+        const unmanaged = project({
+            'package.json': packageJSON({ commands: [], languageModelTools: existing }),
+            'commands.jsonc': '{ "commands": [] }',
+        });
+        sync({ root: unmanaged.root });
+        expect(unmanaged.json('package.json').contributes.languageModelTools).toEqual(existing);
+
+        const managed = project({
+            'package.json': packageJSON({ commands: [], languageModelTools: existing }),
+            'commands.jsonc': `{ "commands": [], "tools": [${JSON.stringify(tool)}] }`,
+        });
+        sync({ root: managed.root });
+        expect(managed.json('package.json').contributes.languageModelTools).toEqual([tool]);
+
+        managed.write('commands.jsonc', '{ "commands": [], "tools": [] }');
+        sync({ root: managed.root });
+        expect(managed.json('package.json').contributes).toEqual({ commands: [] });
+    });
+
+    it('generates tool input types from their schemas', () => {
+        const p = project({
+            'package.json': packageJSON(),
+            'commands.jsonc': JSON.stringify({
+                typesFile: 'commands.d.ts',
+                commands: [],
+                tools: [
+                    {
+                        name: 'ext_getApp',
+                        displayName: 'Get App',
+                        modelDescription: 'Downloads an app.',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                bundleId: { type: 'string', description: 'The app\'s bundle ID */' },
+                                version: { type: 'string' },
+                                platform: { enum: ['ios', 'android'] },
+                                count: { type: 'integer' },
+                                paths: { type: 'array', items: { type: 'string' } },
+                                either: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+                                'odd-name': { type: 'boolean' },
+                                options: {
+                                    type: 'object',
+                                    properties: { force: { type: 'boolean' } },
+                                    required: ['force'],
+                                },
+                            },
+                            required: ['bundleId'],
+                        },
+                    },
+                    { name: 'ext_status', displayName: 'Status', modelDescription: 'Shows status.' },
+                ],
+            }),
+        });
+
+        sync({ root: p.root });
+        const types = p.read('commands.d.ts');
+        expect(types).toContain([
+            '    interface ContributedTools {',
+            '        /** Get App */',
+            "        'ext_getApp': {",
+            "            /** The app's bundle ID *\\/ */",
+            '            bundleId: string;',
+            '            version?: string;',
+            "            platform?: 'ios' | 'android';",
+            '            count?: number;',
+            '            paths?: string[];',
+            '            either?: string | number;',
+            "            'odd-name'?: boolean;",
+            '            options?: {',
+            '                force: boolean;',
+            '            };',
+            '        };',
+            '        /** Status */',
+            "        'ext_status': object;",
+            '    }',
+        ].join('\n'));
+    });
+
+    it('leaves tool types out when commands.jsonc has no "tools"', () => {
+        const p = project({
+            'package.json': packageJSON(),
+            'commands.jsonc': '{ "typesFile": "commands.d.ts", "commands": [] }',
+        });
+
+        sync({ root: p.root });
+        expect(p.read('commands.d.ts')).not.toContain('ContributedTools');
+    });
+
     it('explains how to get started when commands.jsonc is missing', () => {
         const p = project({ 'package.json': packageJSON() });
         expect(() => sync({ root: p.root })).toThrow(/command-kit init/);

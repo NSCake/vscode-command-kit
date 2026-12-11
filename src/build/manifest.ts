@@ -29,6 +29,36 @@ export interface Keybinding {
     args?: unknown;
 }
 
+/** An agent tool as written to package.json's `contributes.languageModelTools` */
+export interface ToolContribution {
+    name: string;
+    displayName: string;
+    modelDescription: string;
+    toolReferenceName?: string;
+    canBeReferencedInPrompt?: boolean;
+    icon?: string | { light: string; dark: string };
+    userDescription?: string;
+    tags?: string[];
+    when?: string;
+    inputSchema?: JSONSchema;
+    [key: string]: unknown;
+}
+
+/** The subset of JSON Schema used to describe tool inputs */
+export interface JSONSchema {
+    type?: string | string[];
+    description?: string;
+    properties?: Record<string, JSONSchema>;
+    required?: string[];
+    items?: JSONSchema | JSONSchema[];
+    additionalProperties?: boolean | JSONSchema;
+    enum?: unknown[];
+    const?: unknown;
+    anyOf?: JSONSchema[];
+    oneOf?: JSONSchema[];
+    [key: string]: unknown;
+}
+
 export interface Manifest {
     /** `contributes.commands` */
     commands: CommandContribution[];
@@ -40,6 +70,10 @@ export interface Manifest {
     ownsMenus: boolean;
     /** Whether commands.jsonc manages the keybindings of the commands it declares */
     ownsKeybindings: boolean;
+    /** `contributes.languageModelTools`, if commands.jsonc has a "tools" key */
+    tools?: ToolContribution[];
+    /** Whether commands.jsonc manages `contributes.languageModelTools` (it has a "tools" key) */
+    ownsTools: boolean;
     /** Where to generate command ID types, relative to commands.jsonc */
     typesFile?: string;
     warnings: string[];
@@ -60,7 +94,14 @@ export const kCommandKitKeys = ['palette', 'menus', 'keybindings'] as const;
 /** Keys only allowed on groups */
 export const kGroupKeys = ['group', 'commands'] as const;
 /** Keys allowed at the root of the object format */
-export const kRootKeys = ['$schema', 'typesFile', 'commands'] as const;
+export const kRootKeys = ['$schema', 'typesFile', 'commands', 'tools'] as const;
+/** Keys copied to `contributes.languageModelTools`, in the order they're written */
+export const kToolKeys = [
+    'name', 'displayName', 'toolReferenceName', 'canBeReferencedInPrompt', 'icon',
+    'userDescription', 'modelDescription', 'tags', 'when', 'inputSchema',
+] as const;
+/** Keys only allowed on tool groups */
+export const kToolGroupKeys = ['group', 'tools'] as const;
 /** Options that moved to the `@cmd` decorator */
 export const kRuntimeKeys = ['progress', 'cancellable', 'status', 'isMultiSelect'];
 
@@ -125,6 +166,7 @@ export function parseManifest(text: string, fileName = 'commands.jsonc'): Manife
     }
 
     let entries: Node | undefined;
+    let toolEntries: Node | undefined;
     let typesFile: string | undefined;
 
     if (root.type === 'array') {
@@ -134,6 +176,11 @@ export function parseManifest(text: string, fileName = 'commands.jsonc'): Manife
         entries = props.get('commands');
         if (entries?.type !== 'array') {
             fail(entries ?? root, 'Expected a "commands" array');
+        }
+
+        toolEntries = props.get('tools');
+        if (toolEntries && toolEntries.type !== 'array') {
+            fail(toolEntries, '"tools" must be an array of agent tools');
         }
 
         const types = props.get('typesFile');
@@ -270,6 +317,76 @@ export function parseManifest(text: string, fileName = 'commands.jsonc'): Manife
         walk(entries, new Map());
     }
 
+    const tools: ToolContribution[] = [];
+    const seenTools = new Set<string>();
+
+    function toolEntry(node: Node, props: Props) {
+        const name = props.get('name');
+        if (name?.type !== 'string' || !name.value) {
+            fail(node, 'Every tool needs a "name" (or, for a group, a "tools" array)');
+            return;
+        }
+        if (!/^[\w-]+$/.test(name.value)) {
+            fail(name, `Tool name "${name.value}" may only contain letters, digits, underscores and hyphens`);
+        }
+        for (const key of ['displayName', 'modelDescription']) {
+            if (props.get(key)?.type !== 'string') {
+                fail(node, `Tool "${name.value}" needs a "${key}"`);
+            }
+        }
+        if (seenTools.has(name.value)) {
+            fail(name, `Tool "${name.value}" is declared more than once`);
+        }
+        seenTools.add(name.value);
+
+        const schema = props.get('inputSchema');
+        if (schema && (schema.type !== 'object' || getNodeValue(schema).type !== 'object')) {
+            fail(schema, `The "inputSchema" of tool "${name.value}" must describe an object ("type": "object")`);
+        }
+
+        const contribution: Record<string, unknown> = {};
+        for (const key of kToolKeys) {
+            const value = props.get(key);
+            if (value) contribution[key] = getNodeValue(value);
+        }
+        for (const [key, value] of props) {
+            if (!([...kToolKeys, ...kToolGroupKeys] as string[]).includes(key)) {
+                warn(keyOf(value), `Unknown key "${key}" in tool "${name.value}"; copying it to package.json as-is`);
+                contribution[key] = getNodeValue(value);
+            }
+        }
+        tools.push(contribution as ToolContribution);
+    }
+
+    function walkTools(list: Node, defaults: Props) {
+        for (const entry of list.children ?? []) {
+            if (entry.type !== 'object') {
+                fail(entry, 'Expected a tool object, or a group with a "tools" array');
+                continue;
+            }
+
+            const props = properties(entry);
+            const nested = props.get('tools');
+            if (nested && !props.has('name')) {
+                if (nested.type !== 'array') {
+                    fail(nested, 'A group\'s "tools" must be an array');
+                    continue;
+                }
+                const groupDefaults = new Map(defaults);
+                for (const [key, value] of props) {
+                    if (!(kToolGroupKeys as readonly string[]).includes(key)) groupDefaults.set(key, value);
+                }
+                walkTools(nested, groupDefaults);
+            } else {
+                toolEntry(entry, new Map([...defaults, ...props]));
+            }
+        }
+    }
+
+    if (toolEntries?.type === 'array') {
+        walkTools(toolEntries, new Map());
+    }
+
     if (problems.length) {
         throw new ManifestError(problems);
     }
@@ -280,6 +397,8 @@ export function parseManifest(text: string, fileName = 'commands.jsonc'): Manife
         keybindings: ownsKeybindings ? keybindings : undefined,
         ownsMenus,
         ownsKeybindings,
+        tools: toolEntries ? tools : undefined,
+        ownsTools: toolEntries !== undefined,
         typesFile,
         warnings,
     };

@@ -1,6 +1,6 @@
 # vscode-command-kit
 
-Organize a VS Code extension's commands into classes, and declare them in a `commands.jsonc` you can comment and group, instead of in `package.json`.
+Organize a VS Code extension's commands and agent tools into classes, and declare them in a `commands.jsonc` you can comment and group, instead of in `package.json`.
 
 ```ts
 // src/commands/ipa-commands.ts
@@ -103,6 +103,54 @@ Both work, with the same features. With TypeScript's `experimentalDecorators` (l
 
 One language difference: standard decorators' arguments can't reference the class being decorated (`@status({ text: MyCommands.title })`), because the class isn't initialized yet.
 
+With esbuild and standard decorators, set a `target` (like `target: 'node20'`). Without one, esbuild assumes `esnext` and leaves decorators as they are, which VS Code's Node can't run yet; VS Code's own esbuild template doesn't set one. TypeScript, webpack with ts-loader, and esbuild with `experimentalDecorators` all lower decorators regardless.
+
+## Agent tools
+
+Agent (language model) tools work like commands: declare them in the `"tools"` of `commands.jsonc`, and handle each with a `@tool` method. `Commands.init()` registers them. Once `commands.jsonc` has a `"tools"` key, `sync` manages `contributes.languageModelTools`, and `init` moves existing tools there.
+
+```jsonc
+"tools": [
+    {
+        // Like command groups, a group's other keys are defaults for the tools in it
+        "group": "Apps",
+        "tags": ["myext"],
+        "canBeReferencedInPrompt": true,
+        "tools": [
+            {
+                "name": "myext_getApp",
+                "displayName": "Get App",
+                "modelDescription": "Downloads an app by bundle ID and returns the path of its IPA. Use myext_searchApps first if you only know the app's name.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": { "bundleId": { "type": "string", "description": "The app's bundle ID" } },
+                    "required": ["bundleId"]
+                }
+            }
+        ]
+    }
+]
+```
+
+```ts
+class AppCommands extends Commands {
+    @cmd('myext.getApp')
+    @tool('myext_getApp', { confirm: input => `Download ${input.bundleId}?` })
+    async getApp(args: ToolArgs<'myext_getApp'>) {
+        // A command can prompt for what it wasn't given; a tool's input is all it gets
+        const bundleId = args.bundleId ?? await pickApp();
+        return { path: await download(bundleId, args.token) };
+    }
+}
+```
+
+- **Input:** the method receives the tool's input as named arguments, in the same `CmdArgs` shape commands get, plus the cancellation `token`. So one method can be both a command and a tool; `args.invokedBy` is `'command'` or `'tool'`. Pass `args.toolInvocationToken` along when invoking other tools.
+- **Results:** the return value is the tool's result for the model: a string as text, other values as JSON, and a `LanguageModelToolResult` or `LanguageModelTextPart` as-is. Returning nothing reports `Done.`.
+- **Errors:** a thrown error goes back to the model, which sees its message, so say what went wrong and what to do instead. It's also logged to the output channel, but not shown to the user.
+- **Confirmation:** VS Code asks the user before running a tool from an extension. `confirm` replaces its generic message, as a string (titled with the tool's display name), `{ title, message }`, or a function of the input. `invocationMessage` sets the progress message shown in chat.
+- **Typed inputs:** with `"typesFile"` set, `sync` generates each tool's input type from its `inputSchema`, so `ToolArgs<'myext_getApp'>` types `args`, `confirm` gets a typed `input`, and `@tool()` rejects names that aren't declared.
+- **Validation:** the drift checks also report tools without a handler, and handlers for tools that aren't declared (which VS Code won't register).
+
 ## commands.jsonc
 
 The [schema](schema/commands.schema.json) gives VS Code completions and validation through `"$schema"`, and documents every key.
@@ -160,6 +208,7 @@ When working on an extension that uses vscode-command-kit:
 
 - Declare commands in `commands.jsonc`, never in `package.json`'s `contributes.commands`, or in its `menus` and `keybindings` for commands declared in `commands.jsonc`; `command-kit sync` overwrites those. The schema at `node_modules/vscode-command-kit/schema/commands.schema.json` documents every key.
 - Handle each command with a `@cmd('<command>')` method in a class whose module is imported from the extension's entry point.
+- Declare agent tools in the `"tools"` of `commands.jsonc` and handle each with a `@tool('<name>')` method. Write `modelDescription` and the input schema's descriptions for a model: what the tool does, what it returns, and when to use it. Throw errors whose messages say what to do next.
 - Progress options go in the decorator (`@cmd(id, { progress })`), not in `commands.jsonc`.
 - After editing `commands.jsonc`, run `npx command-kit sync` (or build), then `npx command-kit check` to verify. Errors are reported as `commands.jsonc:line:column: message`.
 - If `typesFile` is set, a `@cmd` ID that isn't declared in `commands.jsonc` is a type error; declare it, or mark it `{ internal: true }` if it's only invoked programmatically.
@@ -168,10 +217,10 @@ When working on an extension that uses vscode-command-kit:
 
 From `vscode-command-kit` (bundled into the extension):
 
-- `cmd(id, options?)`, `status(options)`, `commandClass`: decorators
+- `cmd(id, options?)`, `tool(name, options?)`, `status(options)`, `commandClass`: decorators
 - `Commands`: base class, with `init(context, options?)`, `instance()`, `drift(packageJSON?)`, `context` and `outputChannel`
 - `execute(id, ...args)`: runs a command and returns its result
-- Types: `CmdArgs`, `CommandOptions`, `ProgressOptions`, `InitOptions`, `CommandId`, `ContributedCommands`, `StatusBarItemOptions`, `CommandDrift`
+- Types: `CmdArgs`, `CommandOptions`, `ProgressOptions`, `InitOptions`, `CommandId`, `ContributedCommands`, `StatusBarItemOptions`, `CommandDrift`, `ToolArgs`, `ToolOptions`, `ToolConfirmation`, `ToolName`, `ToolInput`, `ContributedTools`
 
 From `vscode-command-kit/build` (Node.js, at build time):
 

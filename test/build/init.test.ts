@@ -87,6 +87,23 @@ describe('init', () => {
         expect(parseManifest(text).menus).toEqual({ 'editor/title': [{ command: 'ext.open', group: 'navigation' }] });
     });
 
+    it('moves agent tools from package.json into commands.jsonc', () => {
+        const tools = [{ name: 'ext_status', displayName: 'Status', modelDescription: 'Shows status.', tags: ['ext'] }];
+        const fresh = project({ 'package.json': packageJSON({ commands: [], languageModelTools: tools }) });
+        init({ root: fresh.root });
+        expect(parseManifest(fresh.read('commands.jsonc'))).toMatchObject({ tools, ownsTools: true });
+        expect(fresh.json('package.json').contributes.languageModelTools).toEqual(tools);
+
+        const converted = project({
+            'package.json': packageJSON({ commands: [], languageModelTools: tools }),
+            'commands.jsonc': '[\n    // Files //\n    { "command": "ext.open", "title": "Open" }\n]\n',
+        });
+        init({ root: converted.root });
+        const text = converted.read('commands.jsonc');
+        expect(text).toContain('// Files //');
+        expect(parseManifest(text)).toMatchObject({ tools, ownsTools: true });
+    });
+
     it('adds a prepare script', () => {
         const fresh = project({ 'package.json': packageJSON({ commands: [] }) });
         init({ root: fresh.root });

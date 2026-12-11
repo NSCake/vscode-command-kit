@@ -11,10 +11,10 @@ export interface CliIO {
 const kUsage = `Usage: command-kit <command> [options]
 
 Commands:
-  sync    Copy commands.jsonc into package.json, and generate command ID types if configured
+  sync    Copy commands.jsonc into package.json, and generate command and tool types if configured
   check   Exit with an error if package.json or the types file is out of date
   init    Create commands.jsonc from package.json (or convert an array-form commands.jsonc),
-          move menus and keybindings into it, and add \`command-kit sync\` to the prepare script
+          move menus, keybindings and agent tools into it, and add \`command-kit sync\` to the prepare script
 
 Options:
   --manifest <path>  commands.jsonc (default: ./commands.jsonc)

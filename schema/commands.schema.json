@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://raw.githubusercontent.com/NSCake/vscode-command-kit/main/schema/commands.schema.json",
     "title": "commands.jsonc (vscode-command-kit)",
-    "markdownDescription": "The commands a VS Code extension contributes. `command-kit sync` copies them to `package.json` (`contributes.commands`), along with the menu items, keybindings and command palette visibility declared inline. Each command is handled by a method decorated with `@cmd('<command>')`.\n\nEither an array of commands and groups, or an object with a `commands` array.",
+    "markdownDescription": "The commands and agent tools a VS Code extension contributes. `command-kit sync` copies them to `package.json` (`contributes.commands` and `contributes.languageModelTools`), along with the menu items, keybindings and command palette visibility declared inline. Each command is handled by a method decorated with `@cmd('<command>')`, and each tool by one decorated with `@tool('<name>')`.\n\nEither an array of commands and groups, or an object with a `commands` array and optional `tools`.",
     "oneOf": [
         { "$ref": "#/definitions/entries" },
         { "$ref": "#/definitions/document" }
@@ -25,7 +25,116 @@
                 "commands": {
                     "$ref": "#/definitions/entries",
                     "markdownDescription": "Commands, and groups of commands. Use comments to organize them; they aren't copied to `package.json`."
+                },
+                "tools": {
+                    "$ref": "#/definitions/toolEntries",
+                    "markdownDescription": "Agent tools (language model tools), and groups of them. Handle each with a method decorated with `@tool('<name>')`. Once this key exists, `command-kit sync` manages `contributes.languageModelTools`."
                 }
+            }
+        },
+        "toolEntries": {
+            "type": "array",
+            "markdownDescription": "Agent tools, and groups of tools.",
+            "items": { "$ref": "#/definitions/toolEntry" }
+        },
+        "toolEntry": {
+            "if": {
+                "type": "object",
+                "required": ["tools"],
+                "not": { "required": ["name"] }
+            },
+            "then": { "$ref": "#/definitions/toolGroup" },
+            "else": { "$ref": "#/definitions/tool" }
+        },
+        "tool": {
+            "type": "object",
+            "markdownDescription": "An agent tool. Handle it with a method decorated with `@tool('<name>')`; it receives the input as named arguments, and returns the result for the model.",
+            "required": ["name", "displayName", "modelDescription"],
+            "additionalProperties": false,
+            "defaultSnippets": [
+                {
+                    "label": "New tool",
+                    "body": { "name": "$1", "displayName": "$2", "modelDescription": "$3", "inputSchema": { "type": "object", "properties": {} } }
+                }
+            ],
+            "properties": {
+                "name": { "$ref": "#/definitions/toolName" },
+                "displayName": { "$ref": "#/definitions/toolDisplayName" },
+                "toolReferenceName": { "$ref": "#/definitions/toolReferenceName" },
+                "canBeReferencedInPrompt": { "$ref": "#/definitions/canBeReferencedInPrompt" },
+                "icon": { "$ref": "#/definitions/icon" },
+                "userDescription": { "$ref": "#/definitions/userDescription" },
+                "modelDescription": { "$ref": "#/definitions/modelDescription" },
+                "tags": { "$ref": "#/definitions/toolTags" },
+                "when": { "$ref": "#/definitions/toolWhen" },
+                "inputSchema": { "$ref": "#/definitions/inputSchema" }
+            }
+        },
+        "toolGroup": {
+            "type": "object",
+            "markdownDescription": "A group of tools. Every other key is a default for the tools in the group (and in nested groups); tools can override them.",
+            "required": ["tools"],
+            "additionalProperties": false,
+            "properties": {
+                "group": {
+                    "type": "string",
+                    "markdownDescription": "A label for the group. Only for organization; it isn't copied to `package.json`."
+                },
+                "tools": {
+                    "$ref": "#/definitions/toolEntries",
+                    "markdownDescription": "The tools (and nested groups) in this group."
+                },
+                "displayName": { "$ref": "#/definitions/toolDisplayName" },
+                "toolReferenceName": { "$ref": "#/definitions/toolReferenceName" },
+                "canBeReferencedInPrompt": { "$ref": "#/definitions/canBeReferencedInPrompt" },
+                "icon": { "$ref": "#/definitions/icon" },
+                "userDescription": { "$ref": "#/definitions/userDescription" },
+                "modelDescription": { "$ref": "#/definitions/modelDescription" },
+                "tags": { "$ref": "#/definitions/toolTags" },
+                "when": { "$ref": "#/definitions/toolWhen" },
+                "inputSchema": { "$ref": "#/definitions/inputSchema" }
+            }
+        },
+        "toolName": {
+            "type": "string",
+            "pattern": "^[\\w-]+$",
+            "markdownDescription": "The tool's unique name, in the form `{verb}_{noun}` and usually prefixed with the extension's name, like `myext_getApp`. Handle it with `@tool('myext_getApp')`."
+        },
+        "toolDisplayName": {
+            "type": "string",
+            "markdownDescription": "The tool's name in the UI, like `Get App`. Also the title of its confirmation message."
+        },
+        "toolReferenceName": {
+            "type": "string",
+            "markdownDescription": "The name users type after `#` to reference the tool in a chat prompt."
+        },
+        "canBeReferencedInPrompt": {
+            "type": "boolean",
+            "markdownDescription": "Whether the tool can be used by agents and referenced in chat prompts."
+        },
+        "userDescription": {
+            "type": "string",
+            "markdownDescription": "A short description of the tool for users."
+        },
+        "modelDescription": {
+            "type": "string",
+            "markdownDescription": "What the tool does, what it returns, and when (and when not) to use it, for the model. Mention limits and what to do instead. This is how the model decides to call it."
+        },
+        "toolTags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "markdownDescription": "Tags that roughly describe the tool's capabilities, so tool users can filter tools."
+        },
+        "toolWhen": {
+            "type": "string",
+            "markdownDescription": "A [when clause](https://code.visualstudio.com/api/references/when-clause-contexts) that must be true for the tool to be available."
+        },
+        "inputSchema": {
+            "type": "object",
+            "markdownDescription": "A JSON schema for the tool's input, an object (`\"type\": \"object\"`). Describe every property for the model, and list the required ones. With `typesFile` set, the generated `ToolArgs<'name'>` type follows it. Use absolute paths for files.",
+            "required": ["type"],
+            "properties": {
+                "type": { "const": "object", "markdownDescription": "Tool inputs are always objects." }
             }
         },
         "entries": {

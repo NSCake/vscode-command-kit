@@ -18,12 +18,12 @@ export const kSchemaPath = './node_modules/vscode-command-kit/schema/commands.sc
 
 const kHeaderMarker = '// Schema and docs:';
 const kHeader = [
-    '// The commands this extension contributes. `command-kit sync` (run by `npm install`, and by the',
-    '// command-kit bundler plugins) copies them to package.json, along with the menus, keybindings',
-    '// and command palette visibility declared here. Edit them here, not in package.json.',
+    '// The commands and agent tools this extension contributes. `command-kit sync` (run by `npm install`,',
+    '// and by the command-kit bundler plugins) copies them to package.json, along with the menus,',
+    '// keybindings and command palette visibility declared here. Edit them here, not in package.json.',
     '//',
     `${kHeaderMarker} node_modules/vscode-command-kit/schema/commands.schema.json and README.md`,
-    "// Handlers: methods decorated with @cmd('<command>'), registered by Commands.init(context)",
+    "// Handlers: methods decorated with @cmd('<command>') or @tool('<name>'), registered by Commands.init(context)",
 ];
 
 /** Find every command object in commands.jsonc, including those in groups, with its JSON path */
@@ -81,8 +81,14 @@ export function init(options: InitOptions = {}): InitResult {
         const document: Record<string, unknown> = { $schema: kSchemaPath };
         if (options.typesFile) document.typesFile = options.typesFile;
         document.commands = contributes.commands ?? [];
+        if (contributes.languageModelTools?.length) {
+            document.tools = contributes.languageModelTools;
+        }
         text = `${kHeader.join('\n')}\n${JSON.stringify(document, null, indentUnit)}\n`;
         messages.push(`Created ${manifestName} with the ${(contributes.commands ?? []).length} commands in package.json`);
+        if (contributes.languageModelTools?.length) {
+            messages.push(`Moved ${contributes.languageModelTools.length} agent tools from package.json into ${manifestName}`);
+        }
     } else {
         text = fs.readFileSync(paths.manifest, 'utf8');
         const root = parseTree(text, [], { allowTrailingComma: true });
@@ -120,8 +126,16 @@ export function init(options: InitOptions = {}): InitResult {
         }
     }
 
-    // Move menu items and keybindings for declared commands from package.json into commands.jsonc
+    // Move agent tools from package.json into commands.jsonc
     const formatting = detectFormatting(text);
+    const parsed = parseTree(text, [], { allowTrailingComma: true });
+    const hasTools = parsed?.type === 'object' && hasKey(parsed, 'tools');
+    if (!hasTools && contributes.languageModelTools?.length) {
+        text = setJSONValue(text, ['tools'], contributes.languageModelTools, formatting);
+        messages.push(`Moved ${contributes.languageModelTools.length} agent tools from package.json into ${manifestName}`);
+    }
+
+    // Move menu items and keybindings for declared commands from package.json into commands.jsonc
     const menus: Record<string, MenuItem[]> = contributes.menus ?? {};
     const keybindings: Keybinding[] = contributes.keybindings ?? [];
     let movedMenuItems = 0;
