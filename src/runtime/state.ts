@@ -1,21 +1,32 @@
 import * as vscode from 'vscode';
-import type { CommandOptions, InitOptions } from './types';
+import type { CommandOptions, InitOptions, ToolOptions } from './types';
 
-/** A `@cmd` method, recorded when its class is defined */
-export interface CommandRegistration {
-    id: string;
+/** A decorated method, recorded when its class is defined */
+interface MethodRegistration {
     key: string | symbol;
     isStatic: boolean;
-    options: CommandOptions;
     /** The class declaring the method. With standard decorators, `@commandClass` fills this in. */
     owner?: Function;
     /** With standard decorators, the class's metadata object, used to match the class to its methods */
     metadata?: object;
 }
 
+/** A `@cmd` method */
+export interface CommandRegistration extends MethodRegistration {
+    id: string;
+    options: CommandOptions;
+}
+
+/** A `@tool` method */
+export interface ToolRegistration extends MethodRegistration {
+    name: string;
+    options: ToolOptions;
+}
+
 /** Shared state for the decorators and `Commands` */
 export const state = {
     commands: [] as CommandRegistration[],
+    tools: [] as ToolRegistration[],
     statusBarItems: [] as vscode.StatusBarItem[],
     instances: new Map<Function, object>(),
 
@@ -25,6 +36,8 @@ export const state = {
     active: false,
     /** "Category: Title" for each command in package.json */
     titles: new Map<string, string>(),
+    /** The display name of each tool in package.json */
+    toolTitles: new Map<string, string>(),
     createdOutputChannel: undefined as vscode.LogOutputChannel | undefined,
 };
 

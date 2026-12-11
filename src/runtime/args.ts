@@ -1,4 +1,5 @@
 import { Uri } from 'vscode';
+import type { CancellationToken } from 'vscode';
 import type { CmdArgs } from './types';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -30,5 +31,22 @@ export function buildCmdArgs(supplied: any[]): CmdArgs<any> {
     const selectedUris = selection.filter(item => item instanceof Uri);
     const uris = selectedUris.length ? selectedUris : uri ? [uri] : [];
 
-    return { supplied, uri, uris, selection, ...named };
+    return { supplied, uri, uris, selection, ...named, invokedBy: 'command' };
+}
+
+/** Build the `CmdArgs` a `@tool` method receives: the tool's input, as named arguments */
+export function buildToolArgs(
+    input: object,
+    token: CancellationToken,
+    toolInvocationToken: CmdArgs['toolInvocationToken'],
+): CmdArgs<any> {
+    return {
+        supplied: [input],
+        uris: [],
+        selection: [],
+        ...input,
+        token,
+        invokedBy: 'tool',
+        toolInvocationToken,
+    };
 }

@@ -1,9 +1,14 @@
 import * as vscode from 'vscode';
-import { invoke } from './invoke';
+import { invoke, invokeTool, prepareToolInvocation } from './invoke';
 import { className, instanceOf, outputChannel, state } from './state';
 import type { CommandDrift, InitOptions } from './types';
 
-type PackageJSON = { contributes?: { commands?: { command: string; title?: string; category?: string }[] } };
+type PackageJSON = {
+    contributes?: {
+        commands?: { command: string; title?: string; category?: string }[];
+        languageModelTools?: { name: string; displayName?: string }[];
+    };
+};
 
 function commandTitles(packageJSON: PackageJSON | undefined): Map<string, string> {
     const titles = new Map<string, string>();
@@ -19,25 +24,32 @@ function commandTitles(packageJSON: PackageJSON | undefined): Map<string, string
 }
 
 function checkRegistrations() {
-    const unowned = state.commands.filter(r => !r.owner);
+    const unowned = [
+        ...state.commands.filter(r => !r.owner).map(r => `'${r.id}' (${String(r.key)})`),
+        ...state.tools.filter(r => !r.owner).map(r => `'${r.name}' (${String(r.key)})`),
+    ];
     if (unowned.length) {
-        const ids = unowned.map(r => `'${r.id}' (${String(r.key)})`).join(', ');
         throw new Error(
-            `@cmd is used in a class without @commandClass: ${ids}. ` +
-            'With standard decorators (no `experimentalDecorators`), add @commandClass to every class with @cmd methods.'
+            `@cmd or @tool is used in a class without @commandClass: ${unowned.join(', ')}. ` +
+            'With standard decorators (no `experimentalDecorators`), add @commandClass to every class with @cmd or @tool methods.'
         );
     }
 
-    const byId = new Map<string, string[]>();
-    for (const r of state.commands) {
-        byId.set(r.id, [...byId.get(r.id) ?? [], `${className(r.owner)}.${String(r.key)}`]);
-    }
-
-    for (const [id, methods] of byId) {
-        if (methods.length > 1) {
-            throw new Error(`Command '${id}' has more than one @cmd handler: ${methods.join(', ')}`);
+    const checkDuplicates = (entries: { id: string; method: string }[], what: string, decorator: string) => {
+        const byId = new Map<string, string[]>();
+        for (const { id, method } of entries) {
+            byId.set(id, [...byId.get(id) ?? [], method]);
         }
-    }
+        for (const [id, methods] of byId) {
+            if (methods.length > 1) {
+                throw new Error(`${what} '${id}' has more than one ${decorator} handler: ${methods.join(', ')}`);
+            }
+        }
+    };
+
+    const method = (r: { owner?: Function; key: string | symbol }) => `${className(r.owner)}.${String(r.key)}`;
+    checkDuplicates(state.commands.map(r => ({ id: r.id, method: method(r) })), 'Command', '@cmd');
+    checkDuplicates(state.tools.map(r => ({ id: r.name, method: method(r) })), 'Tool', '@tool');
 }
 
 function logDrift(drift: CommandDrift) {
@@ -49,6 +61,15 @@ function logDrift(drift: CommandDrift) {
         warnings.push(
             '@cmd handlers for commands that are not in package.json ' +
             `(declare them in commands.jsonc, or mark them { internal: true }): ${drift.uncontributed.join(', ')}`
+        );
+    }
+    if (drift.unhandledTools.length) {
+        warnings.push(`Tools in package.json without a @tool handler: ${drift.unhandledTools.join(', ')}`);
+    }
+    if (drift.uncontributedTools.length) {
+        warnings.push(
+            '@tool handlers for tools that are not in package.json, which VS Code won\'t register ' +
+            `(declare them in the "tools" of commands.jsonc): ${drift.uncontributedTools.join(', ')}`
         );
     }
 
@@ -101,8 +122,11 @@ export class Commands {
         state.context = context;
         state.options = options;
         state.titles = commandTitles(context.extension.packageJSON);
+        state.toolTitles = new Map((context.extension.packageJSON?.contributes?.languageModelTools ?? [])
+            .filter((t: { displayName?: string }) => t.displayName)
+            .map((t: { name: string; displayName: string }) => [t.name, t.displayName]));
 
-        for (const registration of state.commands) {
+        for (const registration of [...state.commands, ...state.tools]) {
             if (!registration.isStatic) {
                 instanceOf(registration.owner!);
             }
@@ -111,6 +135,21 @@ export class Commands {
         const disposables: { dispose(): unknown }[] = state.commands.map(registration =>
             vscode.commands.registerCommand(registration.id, (...args: any[]) => invoke(registration, args))
         );
+
+        // vscode.lm is missing before VS Code 1.95
+        const registerTool = (vscode.lm as Partial<typeof vscode.lm> | undefined)?.registerTool;
+        if (state.tools.length && !registerTool) {
+            outputChannel().warn('This version of VS Code does not support agent tools; @tool handlers are not registered');
+        }
+        for (const registration of registerTool ? state.tools : []) {
+            const { confirm, invocationMessage } = registration.options;
+            disposables.push(registerTool!<object>(registration.name, {
+                invoke: (options, token) => invokeTool(registration, options, token),
+                prepareInvocation: confirm || invocationMessage
+                    ? options => prepareToolInvocation(registration, options.input)
+                    : undefined,
+            }));
+        }
 
         for (const item of state.statusBarItems) {
             item.show();
@@ -133,21 +172,27 @@ export class Commands {
         return registration;
     }
 
-    /** Compare the commands declared in package.json with the `@cmd` handlers */
+    /** Compare the commands and tools declared in package.json with the `@cmd` and `@tool` handlers */
     static drift(packageJSON: PackageJSON | undefined = state.context?.extension.packageJSON): CommandDrift {
         const contributed = (packageJSON?.contributes?.commands ?? []).map(c => c.command);
         const handled = new Set(state.commands.map(r => r.id));
         const contributedSet = new Set(contributed);
+
+        const contributedTools = (packageJSON?.contributes?.languageModelTools ?? []).map(t => t.name);
+        const handledTools = new Set(state.tools.map(r => r.name));
+        const contributedToolSet = new Set(contributedTools);
 
         return {
             unhandled: contributed.filter(id => !handled.has(id)),
             uncontributed: [...new Set(
                 state.commands.filter(r => !r.options.internal && !contributedSet.has(r.id)).map(r => r.id)
             )],
+            unhandledTools: contributedTools.filter(name => !handledTools.has(name)),
+            uncontributedTools: [...new Set(state.tools.map(r => r.name).filter(name => !contributedToolSet.has(name)))],
         };
     }
 
-    /** The instance this class's `@cmd` methods are called on */
+    /** The instance this class's `@cmd` and `@tool` methods are called on */
     static instance<T extends object>(this: new () => T): T {
         return instanceOf(this) as T;
     }

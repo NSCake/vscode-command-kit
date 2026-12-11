@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { className, state } from './state';
-import type { CommandId, CommandOptions, StatusBarItemOptions } from './types';
+import type { CommandId, CommandOptions, StatusBarItemOptions, ToolInput, ToolName, ToolOptions } from './types';
 
 // Standard decorators only receive a metadata object if `Symbol.metadata` exists when the class
 // is defined. This matches esbuild's fallback, so tsc- and esbuild-compiled classes agree.
@@ -33,30 +33,49 @@ export type CommandDecorator = LegacyMethodDecorator & StandardMethodDecorator;
 export function cmd(id: CommandId, options?: CommandOptions): CommandDecorator;
 export function cmd(id: string, options: CommandOptions & { internal: true }): CommandDecorator;
 export function cmd(id: string, options: CommandOptions = {}): CommandDecorator {
-    return ((target: any, keyOrContext: string | symbol | ClassMethodDecoratorContext) => {
-        if (isStandardContext(keyOrContext)) {
-            state.commands.push({
-                id,
-                options,
-                key: keyOrContext.name,
-                isStatic: keyOrContext.static,
-                metadata: keyOrContext.metadata,
-            });
-        } else {
-            const isStatic = typeof target === 'function';
-            state.commands.push({
-                id,
-                options,
-                key: keyOrContext,
-                isStatic,
-                owner: isStatic ? target : target.constructor,
-            });
-        }
-    }) as CommandDecorator;
+    return recordMethod(state.commands, method => ({ ...method, id, options })) as CommandDecorator;
 }
 
 /**
- * Required on classes with `@cmd` methods when using standard decorators (without
+ * Handle the agent tool `name` with this method. It receives the tool's input as named arguments,
+ * in the same `CmdArgs` shape commands get, so one method can be both a command and a tool. Its
+ * return value is the tool's result: a string, a JSON-serializable value, or a `LanguageModelToolResult`.
+ * Throw an error with a message the model can act on when something goes wrong.
+ *
+ * Declare the tool in the `"tools"` of `commands.jsonc` (its description and input schema).
+ * `Commands.init(context)` registers it.
+ *
+ * @example
+ * class AppCommands extends Commands {
+ *     @cmd('myext.getApp')
+ *     @tool('myext_getApp', { confirm: input => `Download ${input.bundleId}?` })
+ *     async getApp(args: ToolArgs<'myext_getApp'>) { … }
+ * }
+ */
+export function tool<N extends ToolName>(name: N, options: ToolOptions<ToolInput<N>> = {}): CommandDecorator {
+    return recordMethod(state.tools, method => ({ ...method, name, options })) as CommandDecorator;
+}
+
+type RecordedMethod = { key: string | symbol; isStatic: boolean; owner?: Function; metadata?: object };
+
+/** A method decorator that records the method in `list`, for both decorator modes */
+function recordMethod<T>(list: T[], make: (method: RecordedMethod) => T) {
+    return (target: any, keyOrContext: string | symbol | ClassMethodDecoratorContext) => {
+        if (isStandardContext(keyOrContext)) {
+            list.push(make({
+                key: keyOrContext.name,
+                isStatic: keyOrContext.static,
+                metadata: keyOrContext.metadata,
+            }));
+        } else {
+            const isStatic = typeof target === 'function';
+            list.push(make({ key: keyOrContext, isStatic, owner: isStatic ? target : target.constructor }));
+        }
+    };
+}
+
+/**
+ * Required on classes with `@cmd` or `@tool` methods when using standard decorators (without
  * `experimentalDecorators`), which can't otherwise tell which class a method belongs to.
  * With legacy decorators it's optional and does nothing.
  */
@@ -68,7 +87,7 @@ export function commandClass<T extends abstract new (...args: any) => any>(
         return;
     }
 
-    for (const registration of state.commands) {
+    for (const registration of [...state.commands, ...state.tools]) {
         if (!registration.owner && registration.metadata === context.metadata) {
             registration.owner = target;
         }

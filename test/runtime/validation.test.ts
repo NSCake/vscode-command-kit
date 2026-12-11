@@ -27,6 +27,8 @@ describe('validation', () => {
         expect(Commands.drift({ contributes: { commands } })).toEqual({
             unhandled: ['test.unhandled'],
             uncontributed: ['test.uncontributed'],
+            unhandledTools: [],
+            uncontributedTools: [],
         });
     });
 

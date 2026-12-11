@@ -117,11 +117,25 @@ export type ProgressCall = {
     done: boolean;
 };
 
+export class LanguageModelTextPart {
+    constructor(readonly value: string) {}
+}
+
+export class LanguageModelToolResult {
+    constructor(readonly content: unknown[]) {}
+}
+
+export class MarkdownString {
+    constructor(readonly value = '') {}
+}
+
 const registered = new Map<string, (...args: any[]) => any>();
+const tools = new Map<string, any>();
 
 /** Test-only state and helpers */
 export const mock = {
     registered,
+    tools,
     progress: [] as ProgressCall[],
     outputChannels: [] as FakeOutputChannel[],
     statusBarItems: [] as FakeStatusBarItem[],
@@ -133,6 +147,7 @@ export const mock = {
 
     reset() {
         registered.clear();
+        tools.clear();
         this.progress.length = 0;
         vi.clearAllMocks();
     },
@@ -188,4 +203,22 @@ export const window = {
 
 export const extensions = {
     getExtension: vi.fn((_id: string): any => undefined),
+};
+
+export const lm = {
+    registerTool: vi.fn((name: string, tool: any) => {
+        if (tools.has(name)) {
+            throw new Error(`tool '${name}' already exists`);
+        }
+        tools.set(name, tool);
+        return new Disposable(() => tools.delete(name));
+    }),
+
+    invokeTool: vi.fn(async (name: string, options: { input: object; toolInvocationToken: unknown }, token?: any) => {
+        const tool = tools.get(name);
+        if (!tool) {
+            throw new Error(`tool '${name}' not found`);
+        }
+        return tool.invoke(options, token ?? new CancellationTokenSource().token);
+    }),
 };

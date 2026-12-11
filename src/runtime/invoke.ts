@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { buildCmdArgs } from './args';
-import { CommandRegistration, instanceOf, outputChannel, state } from './state';
+import { buildCmdArgs, buildToolArgs } from './args';
+import { CommandRegistration, instanceOf, outputChannel, state, ToolRegistration } from './state';
 import type { ProgressOptions } from './types';
 
 const kMaxInlineErrorLength = 200;
@@ -46,10 +46,15 @@ function reportError(error: unknown, registration: CommandRegistration) {
     }
 }
 
+/** The object a registered method is called on, and the method */
+function methodOf(registration: CommandRegistration | ToolRegistration) {
+    const target: any = registration.isStatic ? registration.owner : instanceOf(registration.owner!);
+    return { target, method: target[registration.key] as (...args: any[]) => unknown };
+}
+
 /** Call a `@cmd` method the way VS Code would, with progress and error handling */
 export async function invoke(registration: CommandRegistration, supplied: any[]): Promise<unknown> {
-    const target: any = registration.isStatic ? registration.owner : instanceOf(registration.owner!);
-    const method: (...args: any[]) => unknown = target[registration.key];
+    const { target, method } = methodOf(registration);
     const args = buildCmdArgs(supplied);
 
     const { progress } = registration.options;
@@ -75,4 +80,66 @@ export async function invoke(registration: CommandRegistration, supplied: any[])
         }
         return undefined;
     }
+}
+
+/** Convert a `@tool` method's return value to a tool result */
+function toToolResult(value: unknown): vscode.LanguageModelToolResult {
+    if (value instanceof vscode.LanguageModelToolResult) {
+        return value;
+    }
+
+    const text = (s: string) => new vscode.LanguageModelTextPart(s);
+    if (value === undefined || value === null) {
+        return new vscode.LanguageModelToolResult([text('Done.')]);
+    }
+    if (value instanceof vscode.LanguageModelTextPart) {
+        return new vscode.LanguageModelToolResult([value]);
+    }
+    if (Array.isArray(value) && value.length && value.every(part => part instanceof vscode.LanguageModelTextPart)) {
+        return new vscode.LanguageModelToolResult(value);
+    }
+    return new vscode.LanguageModelToolResult([text(typeof value === 'string' ? value : JSON.stringify(value, null, 2))]);
+}
+
+/** Call a `@tool` method for an agent. Errors go back to the model, which can act on their messages. */
+export async function invokeTool(
+    registration: ToolRegistration,
+    options: vscode.LanguageModelToolInvocationOptions<object>,
+    token: vscode.CancellationToken,
+): Promise<vscode.LanguageModelToolResult> {
+    const { target, method } = methodOf(registration);
+    const args = buildToolArgs(options.input ?? {}, token, options.toolInvocationToken);
+
+    try {
+        return toToolResult(await method.call(target, args));
+    } catch (error) {
+        if (!isCancellation(error) && !token.isCancellationRequested) {
+            const details = error instanceof Error ? error.stack ?? error.message : String(error);
+            outputChannel().error(`Tool '${registration.name}' failed: ${details}`);
+        }
+        throw error instanceof Error ? error : new Error(String(error));
+    }
+}
+
+/** The confirmation and progress messages for a `@tool` invocation, if the tool customizes them */
+export function prepareToolInvocation(
+    registration: ToolRegistration,
+    input: object,
+): vscode.PreparedToolInvocation {
+    const { confirm, invocationMessage } = registration.options;
+    const prepared: vscode.PreparedToolInvocation = {};
+
+    const message = typeof invocationMessage === 'function' ? invocationMessage(input) : invocationMessage;
+    if (message) {
+        prepared.invocationMessage = message;
+    }
+
+    const confirmation = typeof confirm === 'function' ? confirm(input) : confirm;
+    if (confirmation) {
+        prepared.confirmationMessages = typeof confirmation === 'string'
+            ? { title: state.toolTitles.get(registration.name) ?? registration.name, message: confirmation }
+            : confirmation;
+    }
+
+    return prepared;
 }

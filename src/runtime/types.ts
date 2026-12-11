@@ -1,5 +1,7 @@
 import type {
     CancellationToken,
+    LanguageModelToolConfirmationMessages,
+    LanguageModelToolInvocationOptions,
     LogOutputChannel,
     Progress,
     StatusBarAlignment,
@@ -21,6 +23,38 @@ export interface ContributedCommands {}
 export type CommandId = [keyof ContributedCommands] extends [never]
     ? string
     : Extract<keyof ContributedCommands, string>;
+
+/**
+ * The agent tools declared in `commands.jsonc`, with their input types.
+ *
+ * `command-kit sync` generates these from each tool's `inputSchema` when `"typesFile"` is set.
+ * `@tool()` then rejects names that aren't declared, and `ToolArgs<'name'>` types the input.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-interface, @typescript-eslint/no-empty-object-type
+export interface ContributedTools {}
+
+/** A tool name declared in `commands.jsonc`, or any string if no types have been generated */
+export type ToolName = [keyof ContributedTools] extends [never]
+    ? string
+    : Extract<keyof ContributedTools, string>;
+
+/** The input of the tool `N`, from its `inputSchema` */
+export type ToolInput<N extends string> = N extends keyof ContributedTools
+    ? ContributedTools[N]
+    : Record<string, unknown>;
+
+/** What a tool shows the user before it runs; a string is the message, titled with the tool's display name */
+export type ToolConfirmation = string | LanguageModelToolConfirmationMessages;
+
+export interface ToolOptions<Input = any> {
+    /**
+     * Ask the user to confirm before the tool runs. VS Code always asks before running a tool
+     * from an extension; this replaces its generic message with one about this invocation.
+     */
+    confirm?: ToolConfirmation | ((input: Input) => ToolConfirmation | undefined);
+    /** The progress message shown in chat while the tool runs */
+    invocationMessage?: string | ((input: Input) => string | undefined);
+}
 
 export type ProgressLocationName = 'notification' | 'window' | 'scm';
 
@@ -71,7 +105,17 @@ export type CmdArgs<Named extends object = {}> = Named & {
     token?: CancellationToken;
     /** Progress reporter, for commands with `progress` */
     progress?: Progress<{ message?: string; increment?: number }>;
+    /**
+     * Whether a command or an agent tool invoked the method, for methods that are both. Commands
+     * can prompt for missing arguments; a tool's input is all it gets.
+     */
+    invokedBy: 'command' | 'tool';
+    /** For tools: pass this along when invoking other tools, to tie them to the same chat request */
+    toolInvocationToken?: LanguageModelToolInvocationOptions<object>['toolInvocationToken'];
 };
+
+/** The single argument passed to `@tool` methods: the tool's input, as named arguments */
+export type ToolArgs<N extends string = ToolName> = CmdArgs<ToolInput<N> & object>;
 
 export interface StatusBarItemOptions {
     text: string;
@@ -98,10 +142,14 @@ export interface InitOptions {
     validate?: boolean;
 }
 
-/** Differences between the commands in package.json and the `@cmd` handlers */
+/** Differences between the commands and tools in package.json and the `@cmd` and `@tool` handlers */
 export interface CommandDrift {
     /** Declared in package.json, but no `@cmd` handler */
     unhandled: string[];
     /** Has a `@cmd` handler (not marked `internal`), but isn't declared in package.json */
     uncontributed: string[];
+    /** Agent tools declared in package.json, but no `@tool` handler */
+    unhandledTools: string[];
+    /** Has a `@tool` handler, but isn't declared in package.json (VS Code won't register it) */
+    uncontributedTools: string[];
 }
