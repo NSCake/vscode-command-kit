@@ -133,6 +133,43 @@ describe('sync', () => {
         ]);
     });
 
+    it('removes the menu items and keybindings of commands removed from commands.jsonc', () => {
+        const p = project({
+            'package.json': packageJSON({
+                commands: [
+                    { command: 'ext.open', title: 'Open' },
+                    { command: 'ext.removed', title: 'Removed' },
+                ],
+                menus: {
+                    'editor/title': [{ command: 'ext.removed' }, { command: 'other.extension.command' }],
+                },
+                keybindings: [
+                    { command: 'ext.removed', key: 'ctrl+r' },
+                    { command: 'other.extension.command', key: 'ctrl+x' },
+                ],
+            }),
+            'commands.jsonc': `[
+                {
+                    "command": "ext.open",
+                    "title": "Open",
+                    "menus": { "editor/title": {} },
+                    "keybindings": { "key": "ctrl+o" }
+                }
+            ]`,
+        });
+
+        const result = sync({ root: p.root });
+        expect(p.json('package.json').contributes).toEqual({
+            commands: [{ command: 'ext.open', title: 'Open' }],
+            menus: { 'editor/title': [{ command: 'other.extension.command' }, { command: 'ext.open' }] },
+            keybindings: [{ command: 'other.extension.command', key: 'ctrl+x' }, { command: 'ext.open', key: 'ctrl+o' }],
+        });
+        expect(result.removed).toEqual([
+            'menus.editor/title: {"command":"ext.removed"}',
+            'keybindings: {"command":"ext.removed","key":"ctrl+r"}',
+        ]);
+    });
+
     it('generates command ID types', () => {
         const p = project({
             'package.json': packageJSON(),

@@ -150,7 +150,7 @@ The [schema](schema/commands.schema.json) gives VS Code completions and validati
 - `menus`: menu items by menu ID; each is an object or an array of objects with `when`, `group` and `alt`.
 - `keybindings`: an object or an array of objects with `key`, `mac`, `linux`, `win`, `when` and `args`.
 
-Once any command declares `menus` or `palette`, `sync` manages every menu item in `package.json` for the commands declared in `commands.jsonc`, and removes (and reports) ones that aren't declared there. The same goes for `keybindings`. Menu items and keybindings for other commands are left alone, and nothing else in `package.json` is reformatted.
+Once any command declares `menus` or `palette`, `sync` manages every menu item in `package.json` for the extension's own commands (those declared in `commands.jsonc`, and those removed from it since the last sync), and removes (and reports) ones that aren't declared there. The same goes for `keybindings`. Menu items and keybindings for other commands, like VS Code's own, are left alone, and nothing else in `package.json` is reformatted.
 
 A plain array of commands (the original format) also works, but can't have `$schema` or `typesFile`; `command-kit init` converts it.
 

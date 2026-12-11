@@ -1,6 +1,6 @@
 {
     "name": "vscode-command-kit",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Organize VS Code extension commands into decorated classes, and declare them in a commentable commands.jsonc",
     "license": "MIT",
     "author": "Tanner Bennett <tannerbennett@me.com>",

@@ -148,7 +148,7 @@
         },
         "menus": {
             "type": "object",
-            "markdownDescription": "Menus to show the command in, keyed by [menu ID](https://code.visualstudio.com/api/references/contribution-points#contributes.menus). Each value is a menu item, or an array of them. Generates `contributes.menus`.\n\nOnce any command in this file declares `menus` or `palette`, `command-kit sync` manages every menu item for the commands declared here, and removes ones that aren't declared here.",
+            "markdownDescription": "Menus to show the command in, keyed by [menu ID](https://code.visualstudio.com/api/references/contribution-points#contributes.menus). Each value is a menu item, or an array of them. Generates `contributes.menus`.\n\nOnce any command in this file declares `menus` or `palette`, `command-kit sync` manages every menu item for this extension's commands (including ones removed from this file), and removes ones that aren't declared here.",
             "propertyNames": { "minLength": 1 },
             "additionalProperties": { "$ref": "#/definitions/menuItems" },
             "properties": {
@@ -213,7 +213,7 @@
             }
         },
         "keybindings": {
-            "markdownDescription": "Keybindings for the command: one, or an array. Generates `contributes.keybindings`.\n\nOnce any command in this file declares `keybindings`, `command-kit sync` manages every keybinding for the commands declared here, and removes ones that aren't declared here.",
+            "markdownDescription": "Keybindings for the command: one, or an array. Generates `contributes.keybindings`.\n\nOnce any command in this file declares `keybindings`, `command-kit sync` manages every keybinding for this extension's commands (including ones removed from this file), and removes ones that aren't declared here.",
             "oneOf": [
                 { "$ref": "#/definitions/keybinding" },
                 { "type": "array", "items": { "$ref": "#/definitions/keybinding" } }

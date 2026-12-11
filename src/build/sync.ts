@@ -18,8 +18,9 @@ export interface SyncResult {
     /** Problems in commands.jsonc that aren't errors, with their positions */
     warnings: string[];
     /**
-     * Menu items and keybindings removed from package.json because they belong to commands declared
-     * in commands.jsonc, but aren't declared there. Formatted as `menus.<menu>: <json>` or `keybindings: <json>`.
+     * Menu items and keybindings removed from package.json because they belong to the extension's own
+     * commands (declared in commands.jsonc, or removed from it since the last sync), but aren't declared
+     * there. Formatted as `menus.<menu>: <json>` or `keybindings: <json>`.
      */
     removed: string[];
 }
@@ -58,17 +59,17 @@ export function setJSONValue(text: string, jsonPath: JSONPath, value: unknown, f
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Merge entries generated from commands.jsonc into existing ones. Existing entries for commands
- * declared in commands.jsonc are replaced; all others are kept, in front.
+ * Merge entries generated from commands.jsonc into existing ones. Existing entries for the
+ * extension's own commands are replaced; all others are kept, in front.
  */
 function mergeOwned<T extends { command?: string }>(
     existing: T[] = [],
     generated: T[] = [],
-    declared: Set<string>,
+    owned: Set<string>,
     label: string,
     removed: string[],
 ): T[] {
-    const isOwned = (entry: T) => typeof entry.command === 'string' && declared.has(entry.command);
+    const isOwned = (entry: T) => typeof entry.command === 'string' && owned.has(entry.command);
 
     for (const entry of existing.filter(isOwned)) {
         if (!generated.some(g => same(g, entry))) {
@@ -82,14 +83,14 @@ function mergeOwned<T extends { command?: string }>(
 function mergeMenus(
     existing: Record<string, MenuItem[]> = {},
     manifest: Manifest,
-    declared: Set<string>,
+    owned: Set<string>,
     removed: string[],
 ): Record<string, MenuItem[]> | undefined {
     const generated = manifest.menus ?? {};
     const merged: Record<string, MenuItem[]> = {};
 
     for (const menu of new Set([...Object.keys(existing), ...Object.keys(generated)])) {
-        const items = mergeOwned(existing[menu], generated[menu], declared, `menus.${menu}`, removed);
+        const items = mergeOwned(existing[menu], generated[menu], owned, `menus.${menu}`, removed);
         if (items.length) {
             merged[menu] = items;
         }
@@ -152,7 +153,11 @@ function plan(options: SyncOptions): { files: PlannedFile[]; warnings: string[];
     const manifest = parseManifest(manifestText, manifestName);
     const packageJSON = JSON.parse(packageText);
     const contributes = packageJSON.contributes ?? {};
-    const declared = new Set(manifest.commands.map(c => c.command));
+    // The extension's own commands: those declared now, and those removed from commands.jsonc since the last sync
+    const owned = new Set([
+        ...manifest.commands.map(c => c.command),
+        ...(contributes.commands ?? []).map((c: { command?: string }) => c.command),
+    ]);
     const removed: string[] = [];
 
     let updated = packageText;
@@ -164,10 +169,10 @@ function plan(options: SyncOptions): { files: PlannedFile[]; warnings: string[];
 
     update('commands', manifest.commands);
     if (manifest.ownsMenus) {
-        update('menus', mergeMenus(contributes.menus, manifest, declared, removed));
+        update('menus', mergeMenus(contributes.menus, manifest, owned, removed));
     }
     if (manifest.ownsKeybindings) {
-        const keybindings = mergeOwned<Keybinding>(contributes.keybindings, manifest.keybindings, declared, 'keybindings', removed);
+        const keybindings = mergeOwned<Keybinding>(contributes.keybindings, manifest.keybindings, owned, 'keybindings', removed);
         update('keybindings', keybindings.length ? keybindings : undefined);
     }
 
